@@ -1,0 +1,15 @@
+name: DailyResetKits
+version: '${version}'
+main: uk.co.dailyresetkits.DailyResetKits
+api-version: '1.21.11'
+author: baljeetpabla13-cmyk
+description: Daily player resets, custom kits and exact ender chest templates.
+commands:
+  kit:
+    description: Manage DailyResetKits
+    usage: /kit <create|assign|reset|resetall|setec|getec|edit|list|reload>
+    permission: dailyresetkits.admin
+permissions:
+  dailyresetkits.admin:
+    description: Allows managing kits and player resets
+    default: op
