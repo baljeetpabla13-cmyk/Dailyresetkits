@@ -42,6 +42,10 @@ All commands require `dailyresetkits.admin` (OP by default).
 | `/kit save <name>` | Save your current inventory over an existing kit |
 | `/kit list` | List saved kits |
 | `/kit reload` | Reload config and saved YAML data |
+| `/stash claim` | Claim the block you're standing on as your one stash location |
+| `/stash` | Privately show your stash world and coordinates |
+| `/stash move <player>` | Admin: move a player's stash to the block you're standing on |
+| `/stash clear <player>` | Admin: remove a player's stash claim |
 
 ## First-time setup
 
@@ -51,6 +55,17 @@ All commands require `dailyresetkits.admin` (OP by default).
 4. Assign it with `/kit assign <player> <kitname>`.
 
 Kits and ender-chest layouts are stored separately. Editing a kit does not change a player's saved ender chest.
+
+## Personal stash and shulker rules
+
+- Each player can claim one stash support block by standing on it and running `/stash claim`.
+- `/stash` privately displays that player's world and exact block coordinates.
+- Shulkers may only be placed directly on top of the owner's claimed block.
+- Shulkers cannot be placed elsewhere in the world.
+- Shulkers cannot be put into normal containers (including chests, barrels, hoppers and other shulkers). Ender Chests are the only allowed container.
+- Hopper transfers and dispenser shulker dispensing are blocked.
+- Other players cannot break a claimed stash block.
+- Admins can move a player's stash by standing on the new support block and running `/stash move <player>`, or remove it with `/stash clear <player>`.
 
 ## Reset behaviour
 
