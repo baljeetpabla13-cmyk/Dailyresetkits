@@ -14,7 +14,18 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.BlockDispenseEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
+import org.bukkit.event.inventory.InventoryPickupItemEvent;
+import org.bukkit.inventory.InventoryType;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -51,6 +62,10 @@ public final class DailyResetKits extends JavaPlugin implements Listener, Comman
         if (getCommand("kit") != null) {
             getCommand("kit").setExecutor(this);
             getCommand("kit").setTabCompleter(this);
+        }
+        if (getCommand("stash") != null) {
+            getCommand("stash").setExecutor(this);
+            getCommand("stash").setTabCompleter(this);
         }
 
         // Initialise the date marker on first installation, avoiding an unexpected reset.
@@ -213,6 +228,166 @@ public final class DailyResetKits extends JavaPlugin implements Listener, Comman
         return contents;
     }
 
+
+    private boolean isShulkerBox(ItemStack item) {
+        return item != null && item.getType().name().endsWith("SHULKER_BOX");
+    }
+
+    private String stashPath(UUID uuid) { return playerPath(uuid) + ".stash"; }
+
+    private boolean sameBlock(Location a, Location b) {
+        return a.getWorld() != null && b.getWorld() != null
+                && a.getWorld().getUID().equals(b.getWorld().getUID())
+                && a.getBlockX() == b.getBlockX() && a.getBlockY() == b.getBlockY()
+                && a.getBlockZ() == b.getBlockZ();
+    }
+
+    private Location savedStash(UUID uuid) {
+        String path = stashPath(uuid);
+        if (!players.contains(path + ".world")) return null;
+        org.bukkit.World world;
+        try { world = Bukkit.getWorld(UUID.fromString(players.getString(path + ".world"))); }
+        catch (Exception ex) { return null; }
+        if (world == null) return null;
+        return new Location(world, players.getInt(path + ".x"), players.getInt(path + ".y"), players.getInt(path + ".z"));
+    }
+
+    private UUID stashOwnerAt(Location location) {
+        ConfigurationSection section = players.getConfigurationSection("players");
+        if (section == null) return null;
+        for (String id : section.getKeys(false)) {
+            try {
+                UUID uuid = UUID.fromString(id);
+                Location stash = savedStash(uuid);
+                if (stash != null && sameBlock(stash, location)) return uuid;
+            } catch (IllegalArgumentException ignored) { }
+        }
+        return null;
+    }
+
+    private boolean saveStash(CommandSender sender, UUID owner, Location location) {
+        UUID existing = stashOwnerAt(location);
+        if (existing != null && !existing.equals(owner)) {
+            tell(sender, "&cThat block is already claimed by another player.");
+            return false;
+        }
+        String path = stashPath(owner);
+        players.set(path + ".world", location.getWorld().getUID().toString());
+        players.set(path + ".x", location.getBlockX());
+        players.set(path + ".y", location.getBlockY());
+        players.set(path + ".z", location.getBlockZ());
+        saveData();
+        return true;
+    }
+
+    private void handleStashCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { tell(sender, "This command must be used in-game."); return; }
+        if (args.length == 0) {
+            Location stash = savedStash(player.getUniqueId());
+            if (stash == null) tell(player, "&eYou haven't claimed a stash block. Stand on one and use /stash claim.");
+            else tell(player, "&aYour stash: &f" + stash.getWorld().getName() + " " + stash.getBlockX()
+                    + ", " + stash.getBlockY() + ", " + stash.getBlockZ() + "&a. Place shulkers on top.");
+            return;
+        }
+        if (args[0].equalsIgnoreCase("claim") && args.length == 1) {
+            if (savedStash(player.getUniqueId()) != null) {
+                tell(player, "&cYou already have a stash. Ask an admin to move it."); return;
+            }
+            Block block = player.getLocation().subtract(0, 1, 0).getBlock();
+            if (block.getType().isAir()) { tell(player, "&cStand on a solid block to claim it."); return; }
+            if (saveStash(player, player.getUniqueId(), block.getLocation()))
+                tell(player, "&aStash claimed! Use /stash to see your coordinates.");
+            return;
+        }
+        if (!player.hasPermission("dailyresetkits.admin")) {
+            tell(player, "&cYou don't have permission to manage another player's stash."); return;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("move")) {
+            UUID target = resolveUuid(args[1]);
+            Block block = player.getLocation().subtract(0, 1, 0).getBlock();
+            if (block.getType().isAir()) { tell(player, "&cStand on a solid block first."); return; }
+            if (saveStash(player, target, block.getLocation())) {
+                players.set(playerPath(target) + ".name", args[1]);
+                saveData();
+                tell(player, "&aMoved " + args[1] + "'s stash to the block you're standing on.");
+            }
+            return;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("clear")) {
+            UUID target = resolveUuid(args[1]);
+            players.set(stashPath(target), null);
+            saveData();
+            tell(player, "&aCleared " + args[1] + "'s stash claim.");
+            return;
+        }
+        tell(player, "&e/stash &7- show your coordinates | &e/stash claim &7- claim the block under you");
+        tell(player, "&e/stash move <player> &7- admin: move a player's stash");
+        tell(player, "&e/stash clear <player> &7- admin: remove a stash claim");
+    }
+
+    @EventHandler
+    public void onShulkerPlace(BlockPlaceEvent event) {
+        if (!isShulkerBox(event.getItemInHand())) return;
+        Location support = event.getBlockPlaced().getLocation().subtract(0, 1, 0);
+        Location ownStash = savedStash(event.getPlayer().getUniqueId());
+        if (ownStash == null || !sameBlock(ownStash, support) ||
+                !event.getPlayer().getUniqueId().equals(stashOwnerAt(support))) {
+            event.setCancelled(true);
+            tell(event.getPlayer(), "&cYou can only place shulkers on top of your personal stash block.");
+        }
+    }
+
+    @EventHandler
+    public void onStashBlockBreak(BlockBreakEvent event) {
+        UUID owner = stashOwnerAt(event.getBlock().getLocation());
+        if (owner != null && !owner.equals(event.getPlayer().getUniqueId())
+                && !event.getPlayer().hasPermission("dailyresetkits.admin")) {
+            event.setCancelled(true);
+            tell(event.getPlayer(), "&cYou cannot break another player's stash block.");
+        }
+    }
+
+    @EventHandler
+    public void onContainerClick(InventoryClickEvent event) {
+        if (event.getView().getTopInventory().getType() == InventoryType.ENDER_CHEST) return;
+        if (event.getClickedInventory() == null || !event.getClickedInventory().equals(event.getView().getTopInventory())) return;
+        if (isShulkerBox(event.getCursor())
+                || (event.isShiftClick() && isShulkerBox(event.getCurrentItem()))
+                || (event.getHotbarButton() >= 0 &&
+                    isShulkerBox(event.getWhoClicked().getInventory().getItem(event.getHotbarButton())))) {
+            event.setCancelled(true);
+            event.getWhoClicked().sendMessage(colour("&cShulkers can only be stored in Ender Chests."));
+        }
+    }
+
+    @EventHandler
+    public void onContainerDrag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getType() == InventoryType.ENDER_CHEST
+                || !isShulkerBox(event.getOldCursor())) return;
+        int topSize = event.getView().getTopInventory().getSize();
+        if (event.getRawSlots().stream().anyMatch(slot -> slot < topSize)) {
+            event.setCancelled(true);
+            event.getWhoClicked().sendMessage(colour("&cShulkers can only be stored in Ender Chests."));
+        }
+    }
+
+    @EventHandler
+    public void onHopperMove(InventoryMoveItemEvent event) {
+        if (isShulkerBox(event.getItem()) && event.getDestination().getType() != InventoryType.ENDER_CHEST)
+            event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onHopperPickup(InventoryPickupItemEvent event) {
+        if (isShulkerBox(event.getItem().getItemStack())
+                && event.getInventory().getType() != InventoryType.ENDER_CHEST) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onDispenserShulker(BlockDispenseEvent event) {
+        if (isShulkerBox(event.getItem())) event.setCancelled(true);
+    }
+
     private boolean validName(String name) {
         return name.matches("[a-zA-Z0-9_-]{1,32}");
     }
@@ -230,6 +405,10 @@ public final class DailyResetKits extends JavaPlugin implements Listener, Comman
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("stash")) {
+            handleStashCommand(sender, args);
+            return true;
+        }
         if (!sender.hasPermission("dailyresetkits.admin")) {
             tell(sender, "&cYou don't have permission.");
             return true;
@@ -372,6 +551,14 @@ public final class DailyResetKits extends JavaPlugin implements Listener, Comman
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (command.getName().equalsIgnoreCase("stash")) {
+            if (args.length == 1) return List.of("claim", "move", "clear").stream()
+                    .filter(s -> s.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
+            if (args.length == 2 && List.of("move", "clear").contains(args[0].toLowerCase(Locale.ROOT)))
+                return Bukkit.getOnlinePlayers().stream().map(Player::getName)
+                        .filter(n -> n.toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT))).toList();
+            return Collections.emptyList();
+        }
         if (args.length == 1) {
             List<String> options = List.of("create", "assign", "reset", "resetall", "setec", "getec", "edit", "save", "list", "reload");
             return options.stream().filter(s -> s.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
