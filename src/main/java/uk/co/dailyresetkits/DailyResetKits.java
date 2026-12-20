@@ -350,10 +350,14 @@ public final class DailyResetKits extends JavaPlugin implements Listener, Comman
     @EventHandler
     public void onContainerClick(InventoryClickEvent event) {
         if (event.getView().getTopInventory().getType() == InventoryType.ENDER_CHEST) return;
-        if (event.getClickedInventory() == null || !event.getClickedInventory().equals(event.getView().getTopInventory())) return;
-        if (isShulkerBox(event.getCursor())
-                || (event.isShiftClick() && isShulkerBox(event.getCurrentItem()))
-                || (event.getHotbarButton() >= 0 &&
+        if (event.getClickedInventory() == null) return;
+        boolean clickedTop = event.getClickedInventory().equals(event.getView().getTopInventory());
+        boolean shiftFromPlayer = event.isShiftClick()
+                && event.getClickedInventory().equals(event.getView().getBottomInventory())
+                && isShulkerBox(event.getCurrentItem());
+        if ((clickedTop && isShulkerBox(event.getCursor()))
+                || shiftFromPlayer
+                || (clickedTop && event.getHotbarButton() >= 0 &&
                     isShulkerBox(event.getWhoClicked().getInventory().getItem(event.getHotbarButton())))) {
             event.setCancelled(true);
             event.getWhoClicked().sendMessage(colour("&cShulkers can only be stored in Ender Chests."));
