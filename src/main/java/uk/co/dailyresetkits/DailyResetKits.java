@@ -340,8 +340,7 @@ public final class DailyResetKits extends JavaPlugin implements Listener, Comman
     @EventHandler
     public void onStashBlockBreak(BlockBreakEvent event) {
         UUID owner = stashOwnerAt(event.getBlock().getLocation());
-        if (owner != null && !owner.equals(event.getPlayer().getUniqueId())
-                && !event.getPlayer().hasPermission("dailyresetkits.admin")) {
+        if (owner != null && !event.getPlayer().hasPermission("dailyresetkits.admin")) {
             event.setCancelled(true);
             tell(event.getPlayer(), "&cYou cannot break another player's stash block.");
         }
