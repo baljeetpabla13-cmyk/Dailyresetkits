@@ -9,7 +9,14 @@ commands:
     description: Manage DailyResetKits
     usage: /kit <create|assign|reset|resetall|setec|getec|edit|list|reload>
     permission: dailyresetkits.admin
+  stash:
+    description: Claim and view your private stash coordinates
+    usage: /stash [claim|move|clear]
+    permission: dailyresetkits.stash
 permissions:
+  dailyresetkits.stash:
+    description: Allows players to claim and view their own stash
+    default: true
   dailyresetkits.admin:
     description: Allows managing kits and player resets
     default: op
