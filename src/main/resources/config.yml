@@ -1,0 +1,11 @@
+# All times use this timezone. UK daylight-saving changes are handled automatically.
+timezone: Europe/London
+
+# Run automatic resets at 00:00 in the configured timezone.
+daily-reset-enabled: true
+
+# If true, players who were offline at midnight are reset when they next join.
+reset-offline-on-join: true
+
+messages:
+  prefix: '&8[&bDailyReset&8] '
